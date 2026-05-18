@@ -136,10 +136,6 @@ const spec = swaggerJsdoc({
           type: 'string',
           enum: ['active', 'paused', 'completed', 'overdue'],
         },
-        EmiFrequency: {
-          type: 'string',
-          enum: ['monthly', 'weekly', 'one_time'],
-        },
         EmiItem: {
           type: 'object',
           properties: {
@@ -162,12 +158,7 @@ const spec = swaggerJsdoc({
             target_currency: { type: 'string', example: 'INR' },
             saved_amount_minor: { type: 'integer' },
             emi_amount_minor: { type: 'integer' },
-            emi_frequency: { $ref: '#/components/schemas/EmiFrequency' },
-            emi_days: {
-              type: 'array',
-              items: { type: 'integer' },
-              description: '1-28 for monthly; 0(Mon)-6(Sun) for weekly',
-            },
+            emi_interval_days: { type: 'integer', description: 'Days between each EMI payment' },
             start_date: { type: 'string', format: 'date' },
             end_date: { type: 'string', format: 'date' },
             duration_days: { type: 'integer' },
@@ -181,21 +172,18 @@ const spec = swaggerJsdoc({
         },
         CreateGoalRequest: {
           type: 'object',
-          required: ['name', 'type', 'target_amount_minor', 'duration_days', 'emi_frequency', 'emi_days'],
+          required: ['name', 'type', 'target_amount_minor', 'duration_days', 'emi_interval_days'],
           properties: {
             name: { type: 'string', minLength: 1, maxLength: 60, example: 'Emergency Fund' },
             type: { $ref: '#/components/schemas/GoalType' },
             target_amount_minor: { type: 'integer', minimum: 1, example: 500000, description: 'Amount in paise (₹5000 = 500000)' },
             target_currency: { type: 'string', minLength: 3, maxLength: 3, example: 'INR' },
             duration_days: { type: 'integer', minimum: 7, maximum: 1095, example: 180 },
-            emi_frequency: { $ref: '#/components/schemas/EmiFrequency' },
-            emi_days: {
-              type: 'array',
-              items: { type: 'integer' },
-              minItems: 1,
-              maxItems: 4,
-              example: [1, 15],
-              description: 'Day numbers. Monthly: 1-28. Weekly: 0(Mon)-6(Sun).',
+            emi_interval_days: {
+              type: 'integer',
+              minimum: 1,
+              example: 30,
+              description: 'Days between each EMI payment. Must be less than duration_days.',
             },
             start_date: { type: 'string', format: 'date', example: '2024-01-01' },
           },
@@ -206,8 +194,7 @@ const spec = swaggerJsdoc({
             name: { type: 'string', minLength: 1, maxLength: 60 },
             target_amount_minor: { type: 'integer', minimum: 1 },
             duration_days: { type: 'integer', minimum: 7, maximum: 1095 },
-            emi_frequency: { $ref: '#/components/schemas/EmiFrequency' },
-            emi_days: { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: 4 },
+            emi_interval_days: { type: 'integer', minimum: 1, description: 'Days between each EMI payment' },
           },
         },
         PauseGoalRequest: {

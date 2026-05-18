@@ -17,8 +17,7 @@ const _fmt = (goal) => ({
   target_currency: goal.target_currency,
   saved_amount_minor: Number(goal.saved_amount_minor),
   emi_amount_minor: Number(goal.emi_amount_minor),
-  emi_frequency: goal.emi_frequency,
-  emi_days: goal.emi_days,
+  emi_interval_days: goal.emi_interval_days,
   start_date: goal.start_date,
   end_date: goal.end_date,
   duration_days: goal.duration_days,
@@ -82,7 +81,7 @@ const list = async (userId, { status, limit, cursor }) => {
 const create = async (userId, body, ipHash) => {
   const {
     name, type, target_amount_minor, target_currency = 'INR',
-    duration_days, emi_frequency, emi_days, start_date,
+    duration_days, emi_interval_days, start_date,
   } = body;
 
   const startDate = start_date ? new Date(start_date) : new Date();
@@ -94,8 +93,7 @@ const create = async (userId, body, ipHash) => {
   const schedule = generateEmiSchedule({
     startDate,
     durationDays: duration_days,
-    emiFrequency: emi_frequency,
-    emiDays: emi_days,
+    emiIntervalDays: emi_interval_days,
     targetAmountMinor: target_amount_minor,
   });
 
@@ -118,8 +116,7 @@ const create = async (userId, body, ipHash) => {
       target_amount_minor,
       target_currency,
       emi_amount_minor: emiAmountMinor,
-      emi_frequency,
-      emi_days,
+      emi_interval_days,
       start_date: startDate.toISOString().split('T')[0],
       end_date: endDate.toISOString().split('T')[0],
       duration_days,
@@ -202,18 +199,17 @@ const update = async (userId, goalId, body, ipHash) => {
     throw Errors.stateConflict('Cannot update a completed or deleted goal.');
   }
 
-  const { name, target_amount_minor, duration_days, emi_frequency, emi_days } = body;
+  const { name, target_amount_minor, duration_days, emi_interval_days } = body;
   const updates = {};
   if (name !== undefined) updates.name = name;
 
   const needsRegen = target_amount_minor !== undefined || duration_days !== undefined
-    || emi_frequency !== undefined || emi_days !== undefined;
+    || emi_interval_days !== undefined;
 
   if (needsRegen) {
     const newTarget = target_amount_minor ?? Number(goal.target_amount_minor);
     const newDuration = duration_days ?? goal.duration_days;
-    const newFrequency = emi_frequency ?? goal.emi_frequency;
-    const newDays = emi_days ?? goal.emi_days;
+    const newInterval = emi_interval_days ?? goal.emi_interval_days;
 
     const endDate = new Date(goal.start_date);
     endDate.setDate(endDate.getDate() + newDuration);
@@ -221,8 +217,7 @@ const update = async (userId, goalId, body, ipHash) => {
     const schedule = generateEmiSchedule({
       startDate: new Date(goal.start_date),
       durationDays: newDuration,
-      emiFrequency: newFrequency,
-      emiDays: newDays,
+      emiIntervalDays: newInterval,
       targetAmountMinor: newTarget,
     });
 
@@ -231,8 +226,7 @@ const update = async (userId, goalId, body, ipHash) => {
     Object.assign(updates, {
       target_amount_minor: newTarget,
       duration_days: newDuration,
-      emi_frequency: newFrequency,
-      emi_days: newDays,
+      emi_interval_days: newInterval,
       emi_amount_minor: Number(schedule[0].amount_minor),
       end_date: endDate.toISOString().split('T')[0],
     });
