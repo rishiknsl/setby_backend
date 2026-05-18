@@ -8,13 +8,14 @@ const notificationService = require('./notification.service');
 const markComplete = async (userId, goalId, emiId, markedVia = 'app', ipHash) => {
   const { data: goal } = await supabase
     .from('goals')
-    .select('id, status, saved_amount_minor, target_amount_minor')
+    .select('id, status, saved_amount_minor, target_amount_minor, target_currency')
     .eq('id', goalId)
     .eq('user_id', userId)
     .is('deleted_at', null)
     .single();
 
   if (!goal) throw Errors.notFound('Goal');
+  if (goal.status === 'pending_payment') throw Errors.stateConflict('Pay the first EMI to activate this goal.');
   if (goal.status === 'paused') throw Errors.stateConflict('Cannot mark EMI on a paused goal.');
   if (goal.status === 'completed') throw Errors.stateConflict('Goal is already completed.');
 
@@ -39,6 +40,17 @@ const markComplete = async (userId, goalId, emiId, markedVia = 'app', ipHash) =>
     saved_amount_minor: newSaved,
     ...(isGoalComplete ? { status: 'completed', completed_at: now } : {}),
   }).eq('id', goalId);
+
+  // Record in the transaction ledger
+  await supabase.from('emi_transactions').insert({
+    goal_id: goalId,
+    emi_schedule_id: emiId,
+    user_id: userId,
+    amount_minor: Number(emi.amount_minor),
+    currency: goal.target_currency ?? 'INR',
+    status: 'completed',
+    paid_at: now,
+  });
 
   const { data: user } = await supabase.from('users').select('first_name, last_name, email').eq('id', userId).single();
 

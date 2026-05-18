@@ -68,6 +68,20 @@ const remove = async (req, res, next) => {
   }
 };
 
+const confirmFirstPayment = async (req, res, next) => {
+  try {
+    const goal = await goalsService.confirmFirstPayment(
+      req.user.id,
+      req.params.id,
+      req.body,
+      hashIp(req.ip)
+    );
+    success(res, goal);
+  } catch (err) {
+    next(err);
+  }
+};
+
 const markEmi = async (req, res, next) => {
   try {
     const result = await emisService.markComplete(
@@ -83,4 +97,4 @@ const markEmi = async (req, res, next) => {
   }
 };
 
-module.exports = { list, create, getOne, update, pause, resume, remove, markEmi };
+module.exports = { list, create, getOne, update, pause, resume, remove, confirmFirstPayment, markEmi };

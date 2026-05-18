@@ -3,7 +3,7 @@
 const { z } = require('zod');
 
 const GOAL_TYPES = ['emergency', 'gadget', 'travel', 'education', 'vehicle', 'custom'];
-const GOAL_STATUSES = ['active', 'paused', 'completed', 'overdue'];
+const GOAL_STATUSES = ['pending_payment', 'active', 'paused', 'completed', 'overdue'];
 
 const createGoalSchema = z
   .object({
@@ -43,6 +43,11 @@ const markEmiSchema = z.object({
   marked_via: z.enum(['app', 'notification', 'auto']).default('app'),
 });
 
+const confirmFirstPaymentSchema = z.object({
+  payment_method: z.string().max(50).optional(),
+  payment_ref: z.string().optional(),
+});
+
 const auditQuerySchema = z.object({
   action: z.string().optional(),
   since: z.string().optional(),
@@ -56,5 +61,6 @@ module.exports = {
   pauseGoalSchema,
   listGoalsQuerySchema,
   markEmiSchema,
+  confirmFirstPaymentSchema,
   auditQuerySchema,
 };

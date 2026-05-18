@@ -11,6 +11,7 @@ const {
   pauseGoalSchema,
   listGoalsQuerySchema,
   markEmiSchema,
+  confirmFirstPaymentSchema,
 } = require('../validators/goals.validator');
 
 // Goal CRUD
@@ -21,6 +22,7 @@ router.patch('/:id', auth, validate(updateGoalSchema), controller.update);
 router.delete('/:id', auth, controller.remove);
 
 // Goal state transitions
+router.post('/:id/first-payment', auth, validate(confirmFirstPaymentSchema), controller.confirmFirstPayment);
 router.post('/:id/pause',  auth, validate(pauseGoalSchema), controller.pause);
 router.post('/:id/resume', auth, controller.resume);
 

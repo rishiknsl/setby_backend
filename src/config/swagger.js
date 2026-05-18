@@ -134,7 +134,7 @@ const spec = swaggerJsdoc({
         },
         GoalStatus: {
           type: 'string',
-          enum: ['active', 'paused', 'completed', 'overdue'],
+          enum: ['pending_payment', 'active', 'paused', 'completed', 'overdue'],
         },
         EmiItem: {
           type: 'object',
@@ -167,7 +167,13 @@ const spec = swaggerJsdoc({
             completed_at: { type: 'string', format: 'date-time', nullable: true },
             created_at: { type: 'string', format: 'date-time' },
             updated_at: { type: 'string', format: 'date-time' },
-            emis: { type: 'array', items: { $ref: '#/components/schemas/EmiItem' } },
+            // Fields present on create response (pending_payment goals)
+            first_emi: { $ref: '#/components/schemas/FirstEmiSummary', nullable: true },
+            // Fields present on getOne response
+            next_emi: { $ref: '#/components/schemas/EmiItem', nullable: true, description: 'Next upcoming pending EMI' },
+            overdue_emis: { type: 'array', items: { $ref: '#/components/schemas/EmiItem' }, description: 'Past-due pending/missed EMIs' },
+            emi_schedule: { type: 'array', items: { $ref: '#/components/schemas/EmiItem' } },
+            emi_transactions: { type: 'array', items: { $ref: '#/components/schemas/EmiTransaction' } },
           },
         },
         CreateGoalRequest: {
@@ -219,6 +225,35 @@ const spec = swaggerJsdoc({
             saved_amount_minor: { type: 'integer' },
             progress_pct: { type: 'number' },
             goal_status: { $ref: '#/components/schemas/GoalStatus' },
+          },
+        },
+        EmiTransaction: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            emi_schedule_id: { type: 'string', format: 'uuid', nullable: true },
+            amount_minor: { type: 'integer', description: 'Amount paid in minor currency units (paise)' },
+            currency: { type: 'string', example: 'INR' },
+            status: { type: 'string', enum: ['pending', 'completed', 'failed', 'refunded'] },
+            payment_method: { type: 'string', nullable: true, example: 'upi', description: 'Populated after payment gateway integration' },
+            payment_ref: { type: 'string', nullable: true, description: 'Gateway transaction / order ID' },
+            paid_at: { type: 'string', format: 'date-time' },
+            created_at: { type: 'string', format: 'date-time' },
+          },
+        },
+        FirstEmiSummary: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            due_date: { type: 'string', format: 'date' },
+            amount_minor: { type: 'integer' },
+          },
+        },
+        ConfirmFirstPaymentRequest: {
+          type: 'object',
+          properties: {
+            payment_method: { type: 'string', maxLength: 50, description: 'Payment method (future use)' },
+            payment_ref: { type: 'string', description: 'Gateway reference (future use)' },
           },
         },
         PaginationMeta: {
@@ -539,6 +574,28 @@ const spec = swaggerJsdoc({
             204: { description: 'Goal deleted' },
             401: { $ref: '#/components/responses/Unauthorized' },
             404: { $ref: '#/components/responses/NotFound' },
+          },
+        },
+      },
+      '/goals/{id}/first-payment': {
+        post: {
+          tags: ['Goals'],
+          summary: 'Confirm first EMI payment — activates the goal',
+          description:
+            'A goal starts in `pending_payment` status after creation. Call this endpoint ' +
+            'to confirm the first EMI payment and move the goal to `active`. ' +
+            '`payment_method` and `payment_ref` are optional today; they will be ' +
+            'populated automatically once the payment gateway is integrated.',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: {
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ConfirmFirstPaymentRequest' } } },
+          },
+          responses: {
+            200: { description: 'Goal activated — full goal detail returned', content: { 'application/json': { schema: { $ref: '#/components/schemas/Goal' } } } },
+            401: { $ref: '#/components/responses/Unauthorized' },
+            404: { $ref: '#/components/responses/NotFound' },
+            409: { description: 'Goal is not in pending_payment status', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
           },
         },
       },

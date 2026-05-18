@@ -10,12 +10,30 @@ const run = async () => {
   const today = new Date().toISOString().split('T')[0];
 
   // ── Mark overdue EMIs ────────────────────────────────────────────────────────
-  const { count: missedCount, error: emiErr } = await supabase
-    .from('emi_schedule')
-    .update({ status: 'missed' })
-    .eq('status', 'pending')
-    .lt('due_date', today)
-    .select('id', { count: 'exact', head: true });
+  // Only target EMIs belonging to active/overdue goals — pending_payment goals
+  // haven't started yet so their schedule should not be penalised.
+  const { data: eligibleGoals } = await supabase
+    .from('goals')
+    .select('id')
+    .in('status', ['active', 'overdue']);
+
+  const eligibleIds = (eligibleGoals || []).map((g) => g.id);
+
+  let missedCount = 0;
+  let emiErr = null;
+
+  if (eligibleIds.length) {
+    const { count, error } = await supabase
+      .from('emi_schedule')
+      .update({ status: 'missed' })
+      .eq('status', 'pending')
+      .lt('due_date', today)
+      .in('goal_id', eligibleIds)
+      .select('id', { count: 'exact', head: true });
+
+    missedCount = count ?? 0;
+    emiErr = error;
+  }
 
   if (emiErr) {
     logger.error('[Job] emiMissed — EMI update failed', { error: emiErr.message });

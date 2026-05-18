@@ -37,6 +37,18 @@ const _fmtEmi = (e) => ({
   marked_via: e.marked_via,
 });
 
+const _fmtTxn = (t) => ({
+  id: t.id,
+  emi_schedule_id: t.emi_schedule_id,
+  amount_minor: Number(t.amount_minor),
+  currency: t.currency,
+  status: t.status,
+  payment_method: t.payment_method,
+  payment_ref: t.payment_ref,
+  paid_at: t.paid_at,
+  created_at: t.created_at,
+});
+
 const _progress = (g) => {
   const target = Number(g.target_amount_minor);
   if (!target) return 0;
@@ -106,13 +118,14 @@ const create = async (userId, body, ipHash) => {
     throw Errors.unprocessable('EMI amount is less than ₹0.01. Increase the target or reduce duration.');
   }
 
-  // Insert goal
+  // Insert goal — starts in pending_payment until first EMI is confirmed
   const { data: goal, error: goalErr } = await supabase
     .from('goals')
     .insert({
       user_id: userId,
       name,
       type,
+      status: 'pending_payment',
       target_amount_minor,
       target_currency,
       emi_amount_minor: emiAmountMinor,
@@ -157,7 +170,23 @@ const create = async (userId, body, ipHash) => {
 
   notificationService.notifyGoalCreated(user, goal).catch(() => {});
 
-  return _fmt(goal);
+  // Fetch the first scheduled EMI so the client has its ID and due date
+  const { data: firstEmi } = await supabase
+    .from('emi_schedule')
+    .select('id, due_date, amount_minor')
+    .eq('goal_id', goal.id)
+    .order('due_date', { ascending: true })
+    .limit(1)
+    .single();
+
+  return {
+    ..._fmt(goal),
+    first_emi: {
+      id: firstEmi?.id ?? null,
+      due_date: firstEmi?.due_date ?? schedule[0].due_date,
+      amount_minor: emiAmountMinor,
+    },
+  };
 };
 
 // ─── Get one ──────────────────────────────────────────────────────────────────
@@ -173,14 +202,100 @@ const getOne = async (userId, goalId) => {
 
   if (error || !goal) throw Errors.notFound('Goal');
 
-  const schedule = goal.emi_schedule || [];
-  schedule.sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const schedule = (goal.emi_schedule || []).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const today = new Date().toISOString().split('T')[0];
+
+  const nextEmi = schedule.find((e) => e.status === 'pending' && e.due_date >= today) ?? null;
+  const overdueEmis = schedule.filter(
+    (e) => ['pending', 'missed'].includes(e.status) && e.due_date < today,
+  );
+
+  const { data: transactions } = await supabase
+    .from('emi_transactions')
+    .select('*')
+    .eq('goal_id', goalId)
+    .order('paid_at', { ascending: false });
 
   return {
     ..._fmt(goal),
-    next_emi_date: _nextEmiDate(schedule),
+    next_emi: nextEmi ? _fmtEmi(nextEmi) : null,
+    overdue_emis: overdueEmis.map(_fmtEmi),
     emi_schedule: schedule.map(_fmtEmi),
+    emi_transactions: (transactions || []).map(_fmtTxn),
   };
+};
+
+// ─── Confirm first payment ────────────────────────────────────────────────────
+
+const confirmFirstPayment = async (userId, goalId, body, ipHash) => {
+  const { payment_method, payment_ref } = body;
+
+  const { data: goal } = await supabase
+    .from('goals')
+    .select('id, status, saved_amount_minor, target_amount_minor, target_currency')
+    .eq('id', goalId)
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .single();
+
+  if (!goal) throw Errors.notFound('Goal');
+  if (goal.status !== 'pending_payment') {
+    throw Errors.stateConflict('Goal is not awaiting first payment.');
+  }
+
+  const { data: firstEmi } = await supabase
+    .from('emi_schedule')
+    .select('id, amount_minor, due_date')
+    .eq('goal_id', goalId)
+    .order('due_date', { ascending: true })
+    .limit(1)
+    .single();
+
+  if (!firstEmi) throw Errors.unprocessable('No EMI schedule found for this goal.');
+
+  const now = new Date().toISOString();
+  const newSaved = Number(firstEmi.amount_minor);
+  const isComplete = newSaved >= Number(goal.target_amount_minor);
+
+  await supabase
+    .from('emi_schedule')
+    .update({ status: 'completed', marked_at: now, marked_via: 'app' })
+    .eq('id', firstEmi.id);
+
+  await supabase
+    .from('goals')
+    .update({
+      status: isComplete ? 'completed' : 'active',
+      saved_amount_minor: newSaved,
+      ...(isComplete ? { completed_at: now } : {}),
+    })
+    .eq('id', goalId);
+
+  await supabase.from('emi_transactions').insert({
+    goal_id: goalId,
+    emi_schedule_id: firstEmi.id,
+    user_id: userId,
+    amount_minor: Number(firstEmi.amount_minor),
+    currency: goal.target_currency,
+    status: 'completed',
+    payment_method: payment_method ?? null,
+    payment_ref: payment_ref ?? null,
+    paid_at: now,
+  });
+
+  const { data: user } = await supabase.from('users').select('first_name, last_name').eq('id', userId).single();
+  await auditService.log({
+    userId,
+    actorDisplay: `${user.first_name} ${user.last_name}`,
+    action: 'goal.activated',
+    targetType: 'goal',
+    targetId: goalId,
+    goalId,
+    metadata: { first_emi_amount: Number(firstEmi.amount_minor), payment_method: payment_method ?? null },
+    ipHash,
+  });
+
+  return getOne(userId, goalId);
 };
 
 // ─── Update ───────────────────────────────────────────────────────────────────
@@ -320,4 +435,4 @@ const remove = async (userId, goalId, ipHash) => {
   await auditService.log({ userId, actorDisplay: `${user.first_name} ${user.last_name}`, action: 'goal.deleted', targetType: 'goal', targetId: goalId, goalId, ipHash });
 };
 
-module.exports = { list, create, getOne, update, pause, resume, remove };
+module.exports = { list, create, getOne, update, pause, resume, remove, confirmFirstPayment };
