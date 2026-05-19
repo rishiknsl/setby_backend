@@ -5,6 +5,7 @@ const { Errors } = require('../utils/errors');
 const { generateEmiSchedule } = require('../utils/emi');
 const auditService = require('./audit.service');
 const notificationService = require('./notification.service');
+const logger = require('../config/logger');
 
 // ─── Serializer ───────────────────────────────────────────────────────────────
 
@@ -96,6 +97,8 @@ const create = async (userId, body, ipHash) => {
     duration_days, emi_interval_days, start_date,
   } = body;
 
+  logger.info('[goal.create] start', { userId, name, type, target_amount_minor, emi_interval_days, duration_days });
+
   const startDate = start_date ? new Date(start_date) : new Date();
   startDate.setHours(0, 0, 0, 0);
 
@@ -109,6 +112,8 @@ const create = async (userId, body, ipHash) => {
     targetAmountMinor: target_amount_minor,
   });
 
+  logger.info('[goal.create] schedule generated', { slots: schedule.length, first_due: schedule[0]?.due_date });
+
   if (!schedule.length) {
     throw Errors.unprocessable('Could not generate an EMI schedule with the provided parameters.');
   }
@@ -119,6 +124,7 @@ const create = async (userId, body, ipHash) => {
   }
 
   // Insert goal — starts in pending_payment until first EMI is confirmed
+  logger.info('[goal.create] inserting goal row');
   const { data: goal, error: goalErr } = await supabase
     .from('goals')
     .insert({
@@ -137,7 +143,16 @@ const create = async (userId, body, ipHash) => {
     .select()
     .single();
 
-  if (goalErr) throw goalErr;
+  if (goalErr) {
+    logger.error('[goal.create] goal insert failed', { code: goalErr.code, message: goalErr.message, details: goalErr.details });
+    throw goalErr;
+  }
+  if (!goal) {
+    logger.error('[goal.create] goal insert returned no data (check RLS or schema)');
+    throw Errors.internal('Goal could not be saved. Please try again.');
+  }
+
+  logger.info('[goal.create] goal row inserted', { goalId: goal.id });
 
   // Insert EMI schedule
   const emiRows = schedule.map((s) => ({
@@ -147,13 +162,16 @@ const create = async (userId, body, ipHash) => {
     amount_minor: Number(s.amount_minor),
   }));
 
+  logger.info('[goal.create] inserting emi_schedule', { rows: emiRows.length });
   const { error: emiErr } = await supabase.from('emi_schedule').insert(emiRows);
 
   if (emiErr) {
-    // Rollback goal on EMI insertion failure
+    logger.error('[goal.create] emi_schedule insert failed — rolling back goal', { goalId: goal.id, code: emiErr.code, message: emiErr.message });
     await supabase.from('goals').delete().eq('id', goal.id);
     throw emiErr;
   }
+
+  logger.info('[goal.create] emi_schedule inserted', { goalId: goal.id, rows: emiRows.length });
 
   const { data: user } = await supabase.from('users').select('first_name, last_name, email').eq('id', userId).single();
 
@@ -171,13 +189,19 @@ const create = async (userId, body, ipHash) => {
   notificationService.notifyGoalCreated(user, goal).catch(() => {});
 
   // Fetch the first scheduled EMI so the client has its ID and due date
-  const { data: firstEmi } = await supabase
+  const { data: firstEmi, error: firstEmiErr } = await supabase
     .from('emi_schedule')
     .select('id, due_date, amount_minor')
     .eq('goal_id', goal.id)
     .order('due_date', { ascending: true })
     .limit(1)
     .single();
+
+  if (firstEmiErr) {
+    logger.warn('[goal.create] could not fetch first EMI after insert', { goalId: goal.id, code: firstEmiErr.code, message: firstEmiErr.message });
+  }
+
+  logger.info('[goal.create] done', { goalId: goal.id, firstEmiId: firstEmi?.id ?? null });
 
   return {
     ..._fmt(goal),

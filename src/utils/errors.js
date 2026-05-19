@@ -57,8 +57,8 @@ const Errors = {
   },
 
   // 500
-  internal: () =>
-    new AppError(500, 'INTERNAL', 'An unexpected error occurred. Please try again.'),
+  internal: (message = 'An unexpected error occurred. Please try again.') =>
+    new AppError(500, 'INTERNAL', message),
 };
 
 module.exports = { AppError, Errors };
