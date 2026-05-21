@@ -99,11 +99,13 @@ const create = async (userId, body, ipHash) => {
 
   logger.info('[goal.create] start', { userId, name, type, target_amount_minor, emi_interval_days, duration_days });
 
-  const startDate = start_date ? new Date(start_date) : new Date();
-  startDate.setHours(0, 0, 0, 0);
+  // Always work in UTC so the stored date matches the string the client sent,
+  // regardless of the server's local timezone.
+  const startStr = start_date ?? new Date().toISOString().split('T')[0];
+  const startDate = new Date(`${startStr}T00:00:00Z`);
 
   const endDate = new Date(startDate);
-  endDate.setDate(endDate.getDate() + duration_days);
+  endDate.setUTCDate(endDate.getUTCDate() + duration_days);
 
   const schedule = generateEmiSchedule({
     startDate,
@@ -350,11 +352,11 @@ const update = async (userId, goalId, body, ipHash) => {
     const newDuration = duration_days ?? goal.duration_days;
     const newInterval = emi_interval_days ?? goal.emi_interval_days;
 
-    const endDate = new Date(goal.start_date);
-    endDate.setDate(endDate.getDate() + newDuration);
+    const endDate = new Date(`${goal.start_date}T00:00:00Z`);
+    endDate.setUTCDate(endDate.getUTCDate() + newDuration);
 
     const schedule = generateEmiSchedule({
-      startDate: new Date(goal.start_date),
+      startDate: new Date(`${goal.start_date}T00:00:00Z`),
       durationDays: newDuration,
       emiIntervalDays: newInterval,
       targetAmountMinor: newTarget,

@@ -2,9 +2,8 @@
 
 /**
  * Generate an EMI schedule by stepping through the goal duration at a fixed
- * interval. The first payment lands on startDate + emiIntervalDays, then
- * every emiIntervalDays thereafter until endDate. If the interval exceeds
- * the duration a single payment is placed on the end date.
+ * interval. The first payment lands on startDate itself, then every
+ * emiIntervalDays thereafter until endDate.
  *
  * All amounts are integer minor units (paise).
  */
@@ -16,14 +15,13 @@ const generateEmiSchedule = ({ startDate, durationDays, emiIntervalDays, targetA
 
   const slots = [];
   const cursor = new Date(start);
-  cursor.setDate(cursor.getDate() + emiIntervalDays);
 
   while (cursor <= endDate) {
     slots.push(new Date(cursor));
     cursor.setDate(cursor.getDate() + emiIntervalDays);
   }
 
-  if (!slots.length) slots.push(new Date(endDate));
+  if (!slots.length) slots.push(new Date(start));
 
   const count = slots.length;
   const baseAmount = Math.ceil(target / count);
