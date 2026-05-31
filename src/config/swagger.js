@@ -286,6 +286,35 @@ const spec = swaggerJsdoc({
             created_at: { type: 'string', format: 'date-time' },
           },
         },
+        // ── Preferences ─────────────────────────────────────────────────────
+        NotificationPreferences: {
+          type: 'object',
+          properties: {
+            email_enabled:        { type: 'boolean', description: 'Master switch for all email notifications' },
+            push_enabled:         { type: 'boolean', description: 'Master switch for all push notifications' },
+            email_emi_reminder:   { type: 'boolean', description: 'Email before an EMI is due' },
+            email_emi_missed:     { type: 'boolean', description: 'Email when an EMI is missed' },
+            email_goal_completed: { type: 'boolean', description: 'Email when a goal is completed' },
+            push_emi_reminder:    { type: 'boolean', description: 'Push notification before an EMI is due' },
+            push_emi_missed:      { type: 'boolean', description: 'Push notification when an EMI is missed' },
+            push_goal_completed:  { type: 'boolean', description: 'Push notification when a goal is completed' },
+            updated_at: { type: 'string', format: 'date-time', nullable: true },
+          },
+        },
+        UpdatePreferencesRequest: {
+          type: 'object',
+          description: 'At least one field must be provided. All fields are optional booleans.',
+          properties: {
+            email_enabled:        { type: 'boolean' },
+            push_enabled:         { type: 'boolean' },
+            email_emi_reminder:   { type: 'boolean' },
+            email_emi_missed:     { type: 'boolean' },
+            email_goal_completed: { type: 'boolean' },
+            push_emi_reminder:    { type: 'boolean' },
+            push_emi_missed:      { type: 'boolean' },
+            push_goal_completed:  { type: 'boolean' },
+          },
+        },
         // ── Errors ──────────────────────────────────────────────────────────
         ErrorResponse: {
           type: 'object',
@@ -482,6 +511,41 @@ const spec = swaggerJsdoc({
           },
           responses: {
             200: { description: 'Updated profile', content: { 'application/json': { schema: { $ref: '#/components/schemas/UserProfile' } } } },
+            400: { $ref: '#/components/responses/ValidationFailed' },
+            401: { $ref: '#/components/responses/Unauthorized' },
+          },
+        },
+      },
+
+      // ── Notification Preferences ───────────────────────────────────────────
+      '/users/me/preferences': {
+        get: {
+          tags: ['Preferences'],
+          summary: 'Get notification preferences',
+          description: 'Returns the current user\'s notification preferences. If no preferences have been saved yet, defaults (all enabled) are returned.',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            200: {
+              description: 'Notification preferences',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/NotificationPreferences' } } },
+            },
+            401: { $ref: '#/components/responses/Unauthorized' },
+          },
+        },
+        patch: {
+          tags: ['Preferences'],
+          summary: 'Save notification preferences',
+          description: 'Upserts the user\'s notification preferences. Only the provided fields are updated; omitted fields keep their current value (or default if no row exists yet).',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/UpdatePreferencesRequest' } } },
+          },
+          responses: {
+            200: {
+              description: 'Updated notification preferences',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/NotificationPreferences' } } },
+            },
             400: { $ref: '#/components/responses/ValidationFailed' },
             401: { $ref: '#/components/responses/Unauthorized' },
           },
