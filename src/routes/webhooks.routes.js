@@ -7,5 +7,6 @@ const controller = require('../controllers/webhooks.controller');
 router.post('/sendgrid',   controller.sendgrid);
 router.post('/msg91',      controller.msg91);
 router.post('/expo-push',  controller.expoPush);
+router.post('/razorpay',   controller.razorpay);
 
 module.exports = router;

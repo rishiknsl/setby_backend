@@ -17,6 +17,14 @@ const server = app.listen(env.PORT, async () => {
   }
 
   logger.info('Supabase connected');
+
+  // Seed super admin on first boot
+  try {
+    await require('./services/admin.service').seedSuperAdmin();
+  } catch (e) {
+    logger.warn(`Admin seed skipped (run migration 20260531000001_admin_cms.sql first): ${e.message}`);
+  }
+
   startJobs();
   logger.info(`SetBy API running on port ${env.PORT} [${env.NODE_ENV}]`);
   logger.info(`Base path: ${env.API_BASE_PATH}`);

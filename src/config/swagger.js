@@ -717,6 +717,77 @@ const spec = swaggerJsdoc({
         },
       },
 
+      // ── CMS / Content (public) ────────────────────────────────────────────
+      '/content/{slug}': {
+        get: {
+          tags: ['Content'],
+          summary: 'Fetch a CMS page by slug',
+          description:
+            'Returns a single CMS page. No authentication required.\n\n' +
+            'Built-in slugs: `privacy-policy`, `about-us`.',
+          parameters: [
+            {
+              in: 'path',
+              name: 'slug',
+              required: true,
+              schema: { type: 'string', example: 'privacy-policy' },
+              description: 'Page slug — e.g. `privacy-policy` or `about-us`',
+            },
+          ],
+          responses: {
+            200: {
+              description: 'CMS page content',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      slug:       { type: 'string', example: 'privacy-policy' },
+                      title:      { type: 'string', example: 'Privacy Policy' },
+                      content:    { type: 'string' },
+                      updated_at: { type: 'string', format: 'date-time' },
+                    },
+                  },
+                },
+              },
+            },
+            404: { $ref: '#/components/responses/NotFound' },
+          },
+        },
+      },
+
+      // ── FAQs (public) ─────────────────────────────────────────────────────
+      '/faqs': {
+        get: {
+          tags: ['FAQs'],
+          summary: 'List active FAQs',
+          description: 'Returns all active FAQs sorted by `sort_order`. No authentication required.',
+          responses: {
+            200: {
+              description: 'List of FAQs',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id:         { type: 'string', format: 'uuid' },
+                        question:   { type: 'string' },
+                        answer:     { type: 'string' },
+                        sort_order: { type: 'integer' },
+                        created_at: { type: 'string', format: 'date-time' },
+                        updated_at: { type: 'string', format: 'date-time' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+
       // ── Audit ──────────────────────────────────────────────────────────────
       '/audit': {
         get: {
