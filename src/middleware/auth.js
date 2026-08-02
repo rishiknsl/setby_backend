@@ -13,6 +13,7 @@ module.exports = (req, _res, next) => {
   const token = header.slice(7);
   try {
     const payload = jwt.verify(token, env.JWT_SECRET);
+    if (payload.type === 'admin') return next(Errors.forbidden());
     req.user = { id: payload.sub, email: payload.email };
     next();
   } catch {

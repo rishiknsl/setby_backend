@@ -54,4 +54,13 @@ module.exports = {
   IDEMPOTENCY_TTL_HOURS: parseInt(optional('IDEMPOTENCY_TTL_HOURS', '24'), 10),
 
   CORS_ORIGINS: optional('CORS_ORIGINS', 'http://localhost:3000').split(','),
+
+  // Super-admin seed (first boot only)
+  SUPER_ADMIN_EMAIL:    optional('SUPER_ADMIN_EMAIL', 'admin@setby.app'),
+  SUPER_ADMIN_PASSWORD: optional('SUPER_ADMIN_PASSWORD', 'ChangeMe@123'),
+
+  // Razorpay
+  RAZORPAY_KEY_ID:     required('RAZORPAY_KEY_ID'),
+  RAZORPAY_KEY_SECRET: required('RAZORPAY_KEY_SECRET'),
+  RAZORPAY_WEBHOOK_SECRET: optional('RAZORPAY_WEBHOOK_SECRET', ''),
 };
